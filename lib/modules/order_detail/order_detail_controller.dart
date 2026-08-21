@@ -1,0 +1,701 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:dms_app/appColors/appColors.dart';
+import 'package:dms_app/appConstants/appConstants.dart';
+import 'package:dms_app/core/appStorage/appStorage.dart';
+import 'package:dms_app/core/network/base_api_provider.dart';
+import 'package:dms_app/core/network/base_api_response.dart';
+import 'package:dms_app/global.dart';
+import 'package:dms_app/modules/login/model.dart';
+import 'package:dms_app/modules/order_detail/qr_payment_data_model.dart';
+import 'package:dms_app/modules/order_list/order_data_model.dart';
+import 'package:dms_app/modules/order_detail/response_models.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:get/get.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:signature/signature.dart';
+import 'package:image/image.dart' as img;
+import 'package:flutter/foundation.dart';
+
+
+LatLng? _googleGeocodingParse(String body) {
+  try {
+    final data = jsonDecode(body) as Map<String, dynamic>;
+    final status = data['status'] as String?;
+    if (status != 'OK') return null;
+
+    final results = data['results'] as List<dynamic>?;
+    if (results == null || results.isEmpty) return null;
+
+    final geometry = (results.first as Map<String, dynamic>)['geometry']
+        as Map<String, dynamic>?;
+    final loc = geometry?['location'] as Map<String, dynamic>?;
+    if (loc == null) return null;
+
+    final lat = (loc['lat'] as num).toDouble();
+    final lng = (loc['lng'] as num).toDouble();
+    return LatLng(lat, lng);
+  } catch (_) {
+    return null;
+  }
+}
+
+List<LatLng> _osrmRouteParse(String body) {
+  try {
+    final data = jsonDecode(body) as Map<String, dynamic>;
+    final routes = data['routes'] as List<dynamic>?;
+    if (routes == null || routes.isEmpty) return <LatLng>[];
+
+    final geometry = routes.first['geometry'] as Map<String, dynamic>?;
+    final coords = geometry?['coordinates'] as List<dynamic>?;
+    if (coords == null) return <LatLng>[];
+
+    return coords
+        .map((point) => point as List<dynamic>)
+        .where((point) => point.length >= 2)
+        .map((point) => LatLng(
+              (point[1] as num).toDouble(),
+              (point[0] as num).toDouble(),
+            ))
+        .toList();
+  } catch (_) {
+    return <LatLng>[];
+  }
+}
+
+class OrderDetailController extends GetxController  {
+
+  Future<Uint8List> _rotateResizeSignaturePng(Uint8List pngBytes) async {
+    try {
+      final decoded = img.decodeImage(pngBytes);
+      if (decoded == null) return pngBytes;
+     // final rotated = img.copyRotate(decoded, angle: 90);
+      final resized = img.copyResize(decoded, width: 500, height: 500);
+
+      final encoded = img.encodePng(resized);
+      return Uint8List.fromList(encoded);
+    } catch (_) {
+      return pngBytes;
+    }
+  }
+
+  final isLoading = true.obs;
+  late ApiProvider api;
+  var user = LoginData();
+  var order = Orders().obs;
+  final qrPaymentData = QrPaymentData().obs;
+  final isOtpVerified = false.obs;
+  final showOtpView = false.obs;
+  final otpCode = ''.obs;
+  final deliveredTo = 'Self'.obs;
+  final deliveredToName = TextEditingController();
+  final collectedAmount = TextEditingController();
+  final podImage = Rx<File?>(null);
+  final podImageBase64 = "".obs;
+  final signature = Rx<Uint8List?>(null);
+  final signatureBase64 = "".obs;
+  final currentLocation = Rxn<LatLng>();
+  final deliveryLocation = Rxn<LatLng>();
+  final routePoints = <LatLng>[].obs;
+  final isRouteLoading = false.obs;
+  final isShowMapView = false.obs;
+  final routeError = ''.obs;
+  final isMapReady = false.obs;
+  var undeliveredReasonsData = UndeliveredReasonsData().obs;
+  var paymentVerificationData = QrPaymentVerificationData().obs;
+  var isOnlinePaymentVerified = false.obs;
+  var paymentMode = "".obs;
+  var undeliveredReason = Items().obs;
+  var orderType = "".obs;
+
+  Completer<void>? _mapReadyCompleter;
+  late Position position;
+  var mapsKEy = "";
+
+  Future<LatLng?> _parseGoogleGeocodingIsolate(String body) async {
+    return compute(_googleGeocodingParse, body);
+  }
+
+  Future<List<LatLng>> _parseOsrmRouteIsolate(String body) async {
+    isShowMapView.value = true;
+    return compute(_osrmRouteParse, body);
+  }
+
+  @override
+  void onInit() {
+    mapsKEy = dotenv.get('MAPS_KEY');
+     var arguments = Get.arguments ;
+     order.value = arguments["order"];
+     orderType.value = arguments["type"];
+    api = Get.find<ApiProvider>();
+    user = AppStorage.getUser() ?? LoginData();
+    isLoading.value = false;
+    super.onInit();
+  }
+
+  @override
+  void onReady() async {
+    await getCurrentLocation();
+    collectedAmount.text = order.value.cOLLECTABLEVALUE ?? "";
+    deliveredTo.value == 'Self'  ? deliveredToName.text = order.value.cONSIGNEE ?? "" :  "" ;
+    getUndeliveredReasons();
+    super.onReady();
+  }
+
+  Future<bool> _handleLocationPermission() async {
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      utils.errorSnackBar(
+        'Location Disabled',
+        'Please enable location services to continue.',
+      );
+      return false;
+    }
+
+    LocationPermission permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied) {
+        utils.errorSnackBar(
+          'Permission denied',
+          'Location permission is required to fetch your current location.',
+        );
+        return false;
+      }
+    }
+
+    if (permission == LocationPermission.deniedForever) {
+      utils.errorSnackBar(
+        'Permission permanently denied',
+        'Please enable location permission from app settings.',
+      );
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> getCurrentLocation() async {
+    if (!await _handleLocationPermission()) {
+      return;
+    }
+
+    position = await Geolocator.getCurrentPosition(
+      locationSettings:
+          const LocationSettings(accuracy: LocationAccuracy.high),
+    );
+    currentLocation.value = LatLng(position.latitude, position.longitude);
+  }
+
+  String get deliveryAddress {
+    final addressParts = <String?>[
+      order.value.cONSIGNEEADDRESS1,
+      order.value.pINCODE,
+    ];
+    return addressParts
+        .where((part) => part != null && part.trim().isNotEmpty)
+        .join(', ');
+  }
+
+  Future<void> loadDeliveryLocation() async {
+    final query = deliveryAddress.trim();
+
+    utils.showLoadingDialog("Loading Route Details...");
+
+    if (query.isEmpty) {
+      routeError.value = 'Delivery address is not available.';
+      utils.closeLoadingDialog();
+      return;
+    }
+
+    isRouteLoading.value = true;
+    routeError.value = '';
+    routePoints.clear();
+
+    try {
+      _mapReadyCompleter ??= Completer<void>();
+
+      final bool success = await _fetchFromGoogleGeocoding(query);
+
+      if (!success) {
+        routeError.value = 'Unable to fetch delivery location.';
+        return;
+      }
+      await _loadRoutePolyline();
+      if (!(_mapReadyCompleter?.isCompleted ?? true)) {
+        await _mapReadyCompleter?.future
+            .timeout(const Duration(seconds: 5), onTimeout: () {
+          utils.closeLoadingDialog();
+        });
+      }
+    } catch (e) {
+      routeError.value = 'Failed to load delivery location.';
+      debugPrint('Location Error: $e');
+    } finally {
+      isRouteLoading.value = false;
+      utils.closeLoadingDialog();
+    }
+  }
+
+  void markMapReady() {
+    if (isMapReady.value) return;
+    isMapReady.value = true;
+    if (_mapReadyCompleter != null && !(_mapReadyCompleter?.isCompleted ?? true)) {
+      _mapReadyCompleter?.complete();
+    
+    }
+  }
+
+  /// ===============================
+  /// GOOGLE GEOCODING API
+  /// ===============================
+  Future<bool> _fetchFromGoogleGeocoding(String query) async {
+    final apiKey = mapsKEy;
+
+    try {
+      final uri = Uri.https(
+        'maps.googleapis.com',
+        '/maps/api/geocode/json',
+        {
+          'address': query,
+          'key': apiKey,
+        },
+      );
+
+      final response = await http
+          .get(uri)
+          .timeout(const Duration(seconds: 8));
+
+      if (response.statusCode != 200) {
+        debugPrint('Google Geocoding HTTP error: ${response.statusCode}');
+        return false;
+      }
+
+      final parsed = await _parseGoogleGeocodingIsolate(response.body);
+      if (parsed == null) return false;
+
+      deliveryLocation.value = parsed;
+      debugPrint('Location loaded from Google Geocoding: ${parsed.latitude}, ${parsed.longitude}');
+      return true;
+    } catch (e) {
+      debugPrint('Google Geocoding Error: $e');
+      return false;
+    }
+  }
+
+  Future<void> _loadRoutePolyline() async {
+    final current = currentLocation.value;
+    final delivery = deliveryLocation.value;
+    if (current == null || delivery == null) return;
+
+    try {
+      final uri = Uri.https(
+        'router.project-osrm.org',
+        '/route/v1/driving/${current.longitude},${current.latitude};${delivery.longitude},${delivery.latitude}',
+        {'overview': 'full', 'geometries': 'geojson'},
+      );
+
+      final response = await http.get(uri, headers: {
+        'User-Agent': 'app_dms/1.0',
+      });
+
+      if (response.statusCode != 200) return;
+
+      final points = await _parseOsrmRouteIsolate(response.body);
+      routePoints.value = points;
+    } catch (_) {
+      // ignore route fetch errors; fallback to address text
+    }
+  }
+
+  Color getStatusColor(String status) {
+    switch (status.toUpperCase()) {
+      case 'DELIVERED':
+        return const Color(0xFF10B981);
+      case 'OFD':
+        return const Color(0xFF3B82F6);
+      case 'UNDELIVERED':
+        return const Color(0xFFEF4444);
+      default:
+        return const Color(0xFF6B7280);
+    }
+  }
+
+  Future<void> getPaymentQr() async {
+    isLoading.value = true;
+    utils.showLoadingDialog("Generating Qr Please wait...");
+    try {
+      final model = {
+        apiKeys.email: user.userData?.emailId.toString(),
+        apiKeys.awbNo: order.value.aWBNUMBER.toString(),
+      };
+
+      final response = await api.postRequest(
+        apiEndPoints.DMS + apiEndPoints.getPaymentQr,
+        model,
+        null,
+      );
+
+      final result = BaseApiResponse.fromJson(response);
+      if (result.data != null) {
+        qrPaymentData.value = QrPaymentData.fromJson(result.data);
+        utils.closeLoadingDialog();
+      }
+    } catch (e) {
+      utils.errorDialog('something went wrong please try again after sometime');
+      utils.closeLoadingDialog();
+    } finally {
+      isLoading.value = false;
+      utils.closeLoadingDialog();
+    }
+  }
+
+  Future<void> getUndeliveredReasons() async {
+    isLoading.value = true;
+    try {
+      final model = {
+        apiKeys.statusCodeID: "0",
+        "Type": "forward"
+      };
+
+      final response = await api.postRequest(
+        apiEndPoints.DMS + apiEndPoints.getStatusCode,
+        model,
+        null,
+      );
+
+      final result = BaseApiResponse.fromJson(response);
+      if (result.data != null) {
+        undeliveredReasonsData.value = UndeliveredReasonsData.fromJson(result.data);
+      }
+    } catch (e) {
+      utils.errorDialog('something went wrong please try again after sometime');
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  Future<void> checkOnlinePaymentStatus() async {
+    isLoading.value = true;
+    utils.showLoadingDialog("Checking Payment Status...");
+    try {
+
+      final model = {
+        apiKeys.awbNo: order.value.aWBNUMBER,
+      };
+
+      final response = await api.postRequest(
+        apiEndPoints.DMS + apiEndPoints.verifyQRPayment,
+        model,
+        null,
+      );
+
+      final result = BaseApiResponse.fromJson(response);
+      if (result.data != null) {
+        paymentVerificationData.value = QrPaymentVerificationData.fromJson(result.data);
+        if(paymentVerificationData.value.response == "1"){
+          isOnlinePaymentVerified.value = true;
+        }
+        utils.errorSnackBar("Error", result.message ?? "");
+      }
+      utils.closeLoadingDialog();
+    } catch (e) {
+      utils.errorSnackBar("",'something went wrong please try again after sometime');
+      utils.closeLoadingDialog();
+    } 
+  }
+  
+
+  Future<void> showPaymentQrFullScreen() async {
+    await getPaymentQr();
+
+    final url = qrPaymentData.value.imageUrl;
+    if (url == null || url.trim().isEmpty) {
+      utils.errorSnackBar(
+        'QR not available',
+        'Payment QR image url is missing from the API response.',
+      );
+      return;
+    }
+  }
+
+  Future<void> reSendOtp() async {
+    isLoading.value = true;
+    utils.showLoadingDialog("Sending OTP ...");
+    try {
+      final model = {
+        apiKeys.awb_no: order.value.aWBNUMBER.toString(),
+      };
+
+      final response = await api.postRequest(
+        apiEndPoints.DMS + apiEndPoints.resendOTP,
+        model,
+        null,
+      );
+
+      final result = BaseApiResponse.fromJson(response);
+      if (result.success == true) {
+        utils.closeLoadingDialog();
+        utils.successSnackBar(
+          'OTP Sent',
+          'An OTP has been sent to your registered mobile number.',
+        );
+      }
+    } catch (e) {
+      utils.errorDialog('something went wrong please try again after sometime');
+      utils.closeLoadingDialog();
+    }
+  }
+
+  Future<void> verifyOtp() async {
+    isLoading.value = true;
+    utils.showLoadingDialog("verifying OTP ...");
+    try {
+      final model = {
+        apiKeys.otp: otpCode.value,
+        apiKeys.awb_no: order.value.aWBNUMBER.toString(),
+      };
+
+      final response = await api.postRequest(
+        apiEndPoints.DMS + apiEndPoints.verifyOTP,
+        model,
+        null,
+      );
+
+      final result = BaseApiResponse.fromJson(response);
+      var otpData = VerifyOTPData.fromJson(result.data);
+      if (otpData.rESPONSE == "1") {
+        utils.closeLoadingDialog();
+        isOtpVerified.value = true;
+        utils.successSnackBar('OTP Verified', 'OTP verified successfully.');
+      } else {
+        utils.closeLoadingDialog();
+        utils.errorSnackBar("", otpData.mESSAGE.toString());
+      }
+    } catch (e) {
+      utils.errorDialog('something went wrong please try again after sometime');
+      utils.closeLoadingDialog();
+    }
+  }
+
+  Future<void> markOrderDeliverUnDeliver(String type) async {
+    if(currentLocation.value == null){
+       utils.errorSnackBar("Warning" ,"please enable location");
+        getCurrentLocation();
+       return;
+    }
+
+    if(type == DELIVERED){
+      if(order.value.isOTP == "1" && !isOtpVerified.value){
+        utils.errorSnackBar("Error", "Please verify customer OTP");
+        return;
+      }
+      if(deliveredToName.text.isEmpty){
+          utils.errorSnackBar("Error", "Please enter delivered to name");
+          return;
+      }
+      if(order.value.pRODUCT == "COD" && collectedAmount.text.isEmpty){
+         utils.errorSnackBar("Error", "Please enter COD amount");
+         return;
+      }
+      if(podImage.value == null){
+        utils.errorSnackBar("Error", "Please upload proof of delivery");
+         return;
+      }
+      if(signature.value == null){
+        utils.errorSnackBar("Error", "Please upload customer signature");
+         return;
+      }
+      if(order.value.pRODUCT == "COD" && paymentMode.value.isEmpty){
+         utils.errorSnackBar("Error", "Please select order payment mode");
+         return;
+      }
+      if(paymentMode.value == "Online" && !isOnlinePaymentVerified.value){
+         utils.errorSnackBar("Error", "Please Verify Online Payment Status");
+         return;
+      }
+      
+    }else{
+      if(undeliveredReason.value.statusCode == null){
+        utils.errorSnackBar("Error", "Please select a un-delivered reason");
+        return;
+      }
+    }
+
+    isLoading.value = true;
+    utils.showLoadingDialog("Updating Order Please wait ...");
+    try {
+      final model = {
+        apiKeys.emailID: user.userData?.emailId.toString(),
+        apiKeys.awbNumber: order.value.aWBNUMBER.toString(),
+        apiKeys.orderId: order.value.oRDERNUMBER.toString(),
+        apiKeys.relation: deliveredTo.value,
+        apiKeys.name: deliveredToName.text,
+        apiKeys.latitude: currentLocation.value?.latitude.toString(),
+        apiKeys.longitude: currentLocation.value?.longitude.toString(),
+        apiKeys.signature: signatureBase64.value,
+        apiKeys.image: podImageBase64.value,
+        apiKeys.CodAmountFe: collectedAmount.text,
+        apiKeys.deliveryStatus: type == DELIVERED ? DELIVERED : UNDELIVERED,
+        apiKeys.DeliveredCode: type == DELIVERED ? "999" : undeliveredReason.value.statusCode,
+        apiKeys.PaymentCollectedType: type == DELIVERED ? paymentMode.value : "",
+        apiKeys.product: order.value.pRODUCT,
+
+      };
+      if(kDebugMode){
+        print(model);
+      }
+
+      final response = await api.postRequest(
+        apiEndPoints.DMS+apiEndPoints.markOrderDeliverUnDeliver,
+        model,
+        null,
+      );
+
+      final result = BaseApiResponse.fromJson(response);
+      if (result.success == true) {
+        utils.closeLoadingDialog();
+        utils.dialogSuccess("Order Status Updated Successfully", (){
+            Get.back();
+            Get.back();
+        });
+      }
+    } catch (e) {
+      utils.errorDialog('something went wrong please try again after sometime');
+      utils.closeLoadingDialog();
+    }
+  }
+
+  showProofOfDeliveryDialog() {
+    return utils.showCustomDialog(
+      title: "Need your action",
+      middleText: "Please Choose method for POD",
+      buttons: [
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: () =>{ capturePodImage(),
+                Get.back()
+                },
+                icon: const Icon(Icons.camera_alt, color: AppColors.mainColor),
+                label: const Text('Camera', style: TextStyle(color: AppColors.mainColor)),
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: AppColors.mainColor),
+                  backgroundColor: AppColors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: () => { pickPodImage(),
+                Get.back() },
+                icon: const Icon(Icons.photo_library, color: AppColors.mainColor),
+                label: const Text('Gallery', style: TextStyle(color: AppColors.mainColor)),
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: AppColors.mainColor),
+                  backgroundColor: AppColors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> capturePodImage() async {
+    final ImagePicker picker = ImagePicker();
+    final XFile? image = await picker.pickImage(source: ImageSource.camera,imageQuality: 70);
+    if (image != null) {
+      File imageFile = File(image.path);
+      List<int> imageBytes = await imageFile.readAsBytes();
+      String base64Image = base64Encode(imageBytes);
+      podImage.value = imageFile;
+      podImageBase64.value = base64Image;
+    }
+  }
+
+  Future<void> pickPodImage() async {
+    final ImagePicker picker = ImagePicker();
+    final XFile? image = await picker.pickImage(source: ImageSource.gallery,imageQuality: 50);
+    if (image != null) {
+     File imageFile = File(image.path);
+      List<int> imageBytes = await imageFile.readAsBytes();
+      String base64Image = base64Encode(imageBytes);
+      podImage.value = imageFile;
+      podImageBase64.value = base64Image;
+    }
+  }
+
+  Future<void> captureSignature(BuildContext context) async {
+    final signaturePad = Signature(
+      controller: SignatureController(),
+      height: 300,
+      width:  280,
+      backgroundColor: Colors.white,
+    );
+    
+    await Get.dialog(
+      Dialog(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                 children: [
+                   const Text('Sign Here',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                       InkWell(
+                        onTap: (){
+                          Get.back();
+                        },
+                        child: const Icon(Icons.cancel,color: AppColors.red400,))
+                 ],
+               ),
+              const SizedBox(height: 16),
+              signaturePad,
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  ElevatedButton(
+                    onPressed: () => signaturePad.controller.clear(),
+                    child: const Text('Clear', style: TextStyle(color: AppColors.red400)),
+                  ),
+                  const Spacer(),
+                  ElevatedButton(
+                    onPressed: () async {
+                      final data = await signaturePad.controller.toPngBytes();
+                      if (data != null) {
+                        
+                        final Uint8List rotatedResized = await _rotateResizeSignaturePng(data);
+
+                        signature.value = rotatedResized;
+                        signatureBase64.value = base64Encode(rotatedResized);
+                        Get.back();
+                      }
+                    },
+                    child: const Text('Save', style: TextStyle(color: AppColors.green900)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+
+}
+

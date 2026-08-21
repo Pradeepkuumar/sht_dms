@@ -1,0 +1,10 @@
+part of 'app_pages.dart';
+
+abstract class Routes {
+  static const SPLASH = '/splash';
+  static const LOGIN = '/login';
+  static const DASHBOARD = '/dashboard';
+  static const ORDER_LIST = '/order-list';
+  static const ORDER_DETAIL = '/order-detail';
+  static const createOrderpage = '/create-order-page';
+}
