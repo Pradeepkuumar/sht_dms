@@ -1,5 +1,4 @@
 
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -17,15 +16,11 @@ import '../appStorage/appStorage.dart';
 class ApiProvider extends GetxService {
   late Dio _dio;
   late LoginData user;
-  final String devBaseUrl = "https://demo.holisoldelivery.com/";
-  final String liveBaseUrl = "https://v2.holisoldelivery.com/";
-
+  String baseUrl = "https://dms.leglog.in/";
 
   Future<ApiProvider> init() async {
     user = AppStorage.getUser() ?? LoginData();
-
-    final baseUrl = kReleaseMode ? devBaseUrl : devBaseUrl;
-
+    baseUrl = AppStorage.getBaseUrl() ?? baseUrl;
     _dio = Dio(
       BaseOptions(
         baseUrl: baseUrl,
@@ -81,6 +76,12 @@ class ApiProvider extends GetxService {
     return this;
   }
 
+  /// Switches the API base URL after a client code is resolved via Firebase.
+  void updateBaseUrl(String newBaseUrl) {
+    baseUrl = newBaseUrl;
+    _dio.options.baseUrl = newBaseUrl;
+  }
+
   // ─────────────────────────────────────────────
   // GET
   // ─────────────────────────────────────────────
@@ -118,6 +119,36 @@ class ApiProvider extends GetxService {
     } on DioException catch (e) {
       throw _handleDioError(e);
     }catch(e){
+      throw Exception("Something went wrong. Please try again.");
+    }
+  }
+
+  /// Like [postRequest], but when the server answers 400/500 with a JSON body
+  /// (e.g. `{ "success": false, "message": "..." }`) that body is returned
+  /// instead of thrown, so the caller can show the server's message.
+  Future<dynamic> postRequestKeepErrorBody(
+    String endpoint,
+    Map<String, dynamic> body,
+  ) async {
+    try {
+      final response = await _dio.post(endpoint, data: body);
+      if (kDebugMode) {
+        print("Request Model : ${endpoint}-->${jsonEncode(body)}");
+        print("Response Body : ${jsonEncode(response.data)}");
+      }
+      return response.data;
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      if (e.type == DioExceptionType.badResponse &&
+          e.response?.statusCode != 401 &&
+          data is Map<String, dynamic>) {
+        if (kDebugMode) {
+          print("Error Body [${e.response?.statusCode}] : ${jsonEncode(data)}");
+        }
+        return data;
+      }
+      throw _handleDioError(e);
+    } catch (e) {
       throw Exception("Something went wrong. Please try again.");
     }
   }
@@ -171,7 +202,7 @@ class ApiProvider extends GetxService {
 
       final response = await _dio.post(endpoint, data: formData);
       if (kDebugMode) {
-        print("Request Model : ${endpoint}--> ${jsonEncode(formData)}");
+        print("Request Model : ${endpoint}--> fields: ${formData.fields}, files: ${formData.files.map((f) => f.key).toList()}");
         print("Response Body : ${jsonEncode(response.data)}");
       }
       return response.data;
@@ -192,7 +223,6 @@ class ApiProvider extends GetxService {
     if (e.type == DioExceptionType.badResponse) {
       final status = e.response?.statusCode ?? 0;
       final data = e.response?.data;
-
       return Exception("Server error [$status]: $data");
     }
 

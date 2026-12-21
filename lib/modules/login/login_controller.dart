@@ -19,11 +19,18 @@ class LoginController extends GetxController {
   var loginData = LoginData().obs;
   var emailError = "".obs;
   var passwordError = "".obs;
+  final clientCode = "".obs;
 
   @override
   void onInit() {
     super.onInit();
     api = Get.find<ApiProvider>();
+    clientCode.value = AppStorage.getClientCode() ?? "";
+  }
+
+  void changeClient() {
+    AppStorage.clearClientConfig();
+    Get.offAllNamed(Routes.CLIENT_CODE);
   }
 
   Future<void> login() async {

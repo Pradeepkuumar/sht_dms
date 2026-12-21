@@ -21,7 +21,7 @@ class DashboardController extends GetxController {
   final isLoading = true.obs;
   var user = LoginData();
   var dashBoardData = DashboardData().obs;
-  var collectedPaymentData = CodPaymentData().obs;
+  var collectedPaymentData = CodAmountData().obs;
   var isB2COrder = false.obs;
   var isC2COrder = false.obs;
 
@@ -107,10 +107,10 @@ class DashboardController extends GetxController {
           apiKeys.par: "1",
       };
      var response = await api.postRequest(
-          apiEndPoints.DMS+apiEndPoints.dashboardData, {},model);
+          apiEndPoints.DMS+apiEndPoints.codAmount, {},model);
       var result = BaseApiResponse.fromJson(response);
       if (result.data != null) {
-        collectedPaymentData.value = CodPaymentData.fromJson(result.data);
+        collectedPaymentData.value = CodAmountData.fromJson(result.data);
         isLoading.value = false;
         
       } else {

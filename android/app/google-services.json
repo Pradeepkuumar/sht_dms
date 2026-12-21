@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "16309578538",
+    "project_id": "shtdms-e21b8",
+    "storage_bucket": "shtdms-e21b8.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:16309578538:android:35681089f59ceaa00f0c53",
+        "android_client_info": {
+          "package_name": "com.sht.dms"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBG7GQYdWk8Umo1cP882tOAlXxVc0445QE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

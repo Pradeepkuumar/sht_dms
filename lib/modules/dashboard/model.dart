@@ -32,55 +32,58 @@ class DashboardData {
 }
 
 //collected cash/payment data
-class CodPaymentData {
-  List<Items>? items;
+class CodAmountData {
+  List<CodAmountItem>? items;
 
-  CodPaymentData({this.items});
+  CodAmountData({
+    this.items,
+  });
 
-  CodPaymentData.fromJson(Map<String, dynamic> json) {
+  CodAmountData.fromJson(Map<String, dynamic> json) {
     if (json['items'] != null) {
-      items = <Items>[];
+      items = <CodAmountItem>[];
+
       json['items'].forEach((v) {
-        items!.add(new Items.fromJson(v));
+        items!.add(CodAmountItem.fromJson(v));
       });
     }
   }
 
   Map<String, dynamic> toJson() {
-    final Map<String, dynamic> data = new Map<String, dynamic>();
-    if (this.items != null) {
-      data['items'] = this.items!.map((v) => v.toJson()).toList();
-    }
-    return data;
+    return {
+      'items': items?.map((v) => v.toJson()).toList(),
+    };
   }
 }
 
-class Items {
-  int? rESPONSE;
+
+class CodAmountItem {
+  int? response;
   String? totalPayment;
   String? cashPayments;
   String? onlinePayments;
 
-  Items(
-      {this.rESPONSE,
-      this.totalPayment,
-      this.cashPayments,
-      this.onlinePayments});
+  CodAmountItem({
+    this.response,
+    this.totalPayment,
+    this.cashPayments,
+    this.onlinePayments,
+  });
 
-  Items.fromJson(Map<String, dynamic> json) {
-    rESPONSE = json['RESPONSE'];
-    totalPayment = json['TotalPayment'];
-    cashPayments = json['CashPayments'];
-    onlinePayments = json['OnlinePayments'];
+  CodAmountItem.fromJson(Map<String, dynamic> json) {
+    response = json['RESPONSE'];
+    totalPayment = json['TotalPayment']?.toString() ?? "";
+    cashPayments = json['CashPayments']?.toString() ?? "";
+    onlinePayments = json['OnlinePayments']?.toString() ?? "";
   }
 
   Map<String, dynamic> toJson() {
-    final Map<String, dynamic> data = new Map<String, dynamic>();
-    data['RESPONSE'] = this.rESPONSE;
-    data['TotalPayment'] = this.totalPayment;
-    data['CashPayments'] = this.cashPayments;
-    data['OnlinePayments'] = this.onlinePayments;
-    return data;
+    return {
+      'RESPONSE': response,
+      'TotalPayment': totalPayment,
+      'CashPayments': cashPayments,
+      'OnlinePayments': onlinePayments,
+    };
   }
 }
 

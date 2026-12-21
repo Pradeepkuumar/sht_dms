@@ -357,14 +357,25 @@ class _OrderListViewState extends State<OrderListView> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  order?.aWBNUMBER ?? '—',
-                                  style: TextStyle(
-                                    fontSize: 15.capSp(),
-                                    fontWeight: FontWeight.w800,
-                                    color: const Color(0xFF0F172A),
-                                    letterSpacing: 0.3,
-                                  ),
+                                Wrap(
+                                  spacing: 8.capW(),
+                                  runSpacing: 4.capH(),
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      order?.aWBNUMBER ?? '—',
+                                      style: TextStyle(
+                                        fontSize: 15.capSp(),
+                                        fontWeight: FontWeight.w800,
+                                        color: const Color(0xFF0F172A),
+                                        letterSpacing: 0.3,
+                                      ),
+                                    ),
+                                    if (order?.rTOSTATUS == "2")
+                                      const _RtoTag(),
+                                    if (order?.isPickup == true)
+                                      const _PickupTag(),
+                                  ],
                                 ),
                                 if ((order?.oRDERNUMBER ?? '').isNotEmpty)
                                   Padding(
@@ -383,11 +394,11 @@ class _OrderListViewState extends State<OrderListView> {
                           ),
                           SizedBox(width: 8.capW()),
                           _StatusBadge(style: style),
+
                         ],
                       ),
 
                       SizedBox(height: 14.capH()),
-
                       _InfoTile(
                         icon: Icons.person_rounded,
                         iconColor: AppColors.secondColor,
@@ -434,6 +445,24 @@ class _OrderListViewState extends State<OrderListView> {
 
                       SizedBox(height: 8.capH()),
 
+                      // ── Pickup: item to collect ──────────────────────
+                      if (order?.isPickup == true &&
+                          (order?.iTEMDESCRIPTION ?? '').isNotEmpty) ...[
+                        _InfoTile(
+                          icon: Icons.inventory_2_rounded,
+                          iconColor: _PickupTag._color,
+                          child: utils.tvCustom(
+                            order!.iTEMDESCRIPTION!,
+                            const Color(0xFF1E293B),
+                            12,
+                            textAlignment: TextAlign.start,
+                            fontWeight: FontWeight.w600,
+                            maxLines: 2,
+                          ),
+                        ),
+                        SizedBox(height: 8.capH()),
+                      ],
+
                       // ── Divider ──────────────────────────────────────
                       const Divider(height: 1, color: Color(0xFFF1F5F9)),
                       SizedBox(height: 12.capH()),
@@ -454,6 +483,13 @@ class _OrderListViewState extends State<OrderListView> {
                               label: '${order!.aCTUALWEIGHT} kg',
                               color: const Color(0xFF059669),
                               icon: Icons.scale_rounded,
+                            ),
+                          if (order?.isPickup == true &&
+                              order!.qcList.isNotEmpty)
+                            _MetaChip(
+                              label: '${order.qcList.length} item check${order.qcList.length == 1 ? '' : 's'}',
+                              color: _PickupTag._color,
+                              icon: Icons.fact_check_rounded,
                             ),
                         ],
                       ),
@@ -490,72 +526,87 @@ class _OrderListViewState extends State<OrderListView> {
                       SizedBox(height: 8.capH()),
                       Visibility(
                         visible: order?.dELIVERYSTATUS == null ||
-                            order?.dELIVERYSTATUS == UNDELIVERED,
+                            order?.dELIVERYSTATUS == UNDELIVERED ,
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
-                            utils.iconButton("Call ", () {
-                              if ((order?.mOBILE ?? '').isNotEmpty) {
-                                utils.openDialPad(order!.mOBILE!);
-                              }
-                            }, Icons.call, AppColors.green400, AppColors.white),
-                            utils.iconButton("Navigate", () {
-                              if ((order?.cONSIGNEEADDRESS1 ?? '').isNotEmpty) {
-                                utils.openMaps(order?.cONSIGNEEADDRESS1 ??
-                                    "${order?.cONSIGNEEADDRESS2}" ??
-                                    "${order?.cONSIGNEEADDRESS3}" ??
-                                    "");
-                              }
-                            }, Icons.navigation_rounded, AppColors.blue400,
-                                AppColors.white),
-                            utils.iconButton("Update", () {
-                              utils.customDialog(
-                                  "Need your action",
-                                  Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      utils.tvCustom(
-                                          'Please select order update status',
-                                          AppColors.black,
-                                          18),
-                                      const SizedBox(height: 20),
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceEvenly,
-                                        children: [
-                                          utils.iconButton('UnDeliver', () {
-                                            Get.back();
-                                            Get.toNamed(Routes.ORDER_DETAIL,
-                                                arguments: {
-                                                  "order": order,
-                                                  "type": UNDELIVERED
-                                                })?.then((_) {
-                                              controller.fetchOrders();
-                                            });
-                                          }, Icons.cancel, AppColors.red400,
-                                              AppColors.white),
-                                          utils.iconButton(
-                                            'Deliver',
-                                            () {
+                            Expanded(
+                              child: utils.iconButton("Call ", () {
+                                if ((order?.mOBILE ?? '').isNotEmpty) {
+                                  utils.openDialPad(order!.mOBILE!);
+                                }
+                              }, Icons.call, AppColors.green400,
+                                  AppColors.white),
+                            ),
+                            SizedBox(width: 8.capW()),
+                            Expanded(
+                              child: utils.iconButton("Navigate", () {
+                                final fullAddress = [
+                                  order?.cONSIGNEEADDRESS1,
+                                  order?.cONSIGNEEADDRESS2,
+                                  order?.cONSIGNEEADDRESS3,
+                                ].where((part) => (part ?? '').isNotEmpty).join(', ');
+                                if (fullAddress.isNotEmpty) {
+                                  utils.openMaps(fullAddress);
+                                }
+                              }, Icons.navigation_rounded, AppColors.blue400,
+                                  AppColors.white),
+                            ),
+                            SizedBox(width: 8.capW()),
+                            Expanded(
+                              child: utils.iconButton("Update", () {
+                                final isPickup = order?.isPickup == true;
+                                utils.customDialog(
+                                    "Need your action",
+                                    Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        utils.tvCustom(
+                                            isPickup
+                                                ? 'Please select pickup status'
+                                                : 'Please select order update status',
+                                            AppColors.black,
+                                            14,maxLines: 2),
+                                        const SizedBox(height: 20),
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceEvenly,
+                                          children: [
+                                            utils.iconButton(isPickup ? 'Not Picked' : 'UnDeliver', () {
                                               Get.back();
                                               Get.toNamed(Routes.ORDER_DETAIL,
                                                   arguments: {
                                                     "order": order,
-                                                    "type": DELIVERED
+                                                    "type": isPickup ? NOT_PICKED : UNDELIVERED
                                                   })?.then((_) {
                                                 controller.fetchOrders();
                                               });
-                                            },
-                                            Icons.done,
-                                            AppColors.green400,
-                                            AppColors.white,
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ));
-                            }, Icons.update, AppColors.yellow800,
-                                AppColors.white),
+                                            }, Icons.cancel, AppColors.red400,
+                                                AppColors.white),
+                                            utils.iconButton(
+                                              isPickup ? 'Pickup' : 'Deliver',
+                                              () {
+                                                Get.back();
+                                                Get.toNamed(
+                                                    Routes.ORDER_DETAIL,
+                                                    arguments: {
+                                                      "order": order,
+                                                      "type": isPickup ? PICKED : DELIVERED
+                                                    })?.then((_) {
+                                                  controller.fetchOrders();
+                                                });
+                                              },
+                                              Icons.done,
+                                              AppColors.green400,
+                                              AppColors.white,
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ));
+                              }, Icons.update, AppColors.yellow800,
+                                  AppColors.white),
+                            ),
                           ],
                         ),
                       )
@@ -630,6 +681,74 @@ class _StatusBadge extends StatelessWidget {
               fontSize: 11.capSp(),
               fontWeight: FontWeight.w700,
               letterSpacing: 0.2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RtoTag extends StatelessWidget {
+  const _RtoTag();
+
+  static const Color _color = Color(0xFFC2410C);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 8.capW(), vertical: 3.capH()),
+      decoration: BoxDecoration(
+        color: _color.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(6.capR()),
+        border: Border.all(color: _color),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.keyboard_return_rounded, size: 11.capR(), color: _color),
+          SizedBox(width: 4.capW()),
+          Text(
+            'RTO',
+            style: TextStyle(
+              color: _color,
+              fontSize: 10.capSp(),
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.6,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PickupTag extends StatelessWidget {
+  const _PickupTag();
+
+  static const Color _color = Color(0xFF1D4ED8);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 8.capW(), vertical: 3.capH()),
+      decoration: BoxDecoration(
+        color: _color.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(6.capR()),
+        border: Border.all(color: _color),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.arrow_upward_rounded, size: 11.capR(), color: _color),
+          SizedBox(width: 4.capW()),
+          Text(
+            'PICKUP',
+            style: TextStyle(
+              color: _color,
+              fontSize: 10.capSp(),
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.6,
             ),
           ),
         ],

@@ -1,5 +1,7 @@
 import 'package:get/get.dart';
 import 'package:dms_app/modules/login/splash_screen.dart';
+import '../modules/client_code/client_code_binding.dart';
+import '../modules/client_code/client_code_view.dart';
 import '../modules/login/login_binding.dart';
 import '../modules/login/login_view.dart';
 import '../modules/dashboard/dashboard_binding.dart';
@@ -19,6 +21,11 @@ class AppPages {
       name: Routes.SPLASH,
       page: () => const SplashScreen(),
       binding: null,
+    ),
+    GetPage(
+      name: Routes.CLIENT_CODE,
+      page: () => const ClientCodeView(),
+      binding: ClientCodeBinding(),
     ),
     GetPage(
       name: Routes.LOGIN,

@@ -58,7 +58,9 @@ class _SplashScreenState extends State<SplashScreen>
     // Wait for animations to complete
     await Future.delayed(const Duration(milliseconds: 5000));
 
-    if (user.token != null) {
+    if (!AppStorage.hasClientConfig()) {
+      Get.offAllNamed(Routes.CLIENT_CODE);
+    } else if (user.token != null) {
       Get.offAllNamed(Routes.DASHBOARD);
     } else {
       Get.offAllNamed(Routes.LOGIN);

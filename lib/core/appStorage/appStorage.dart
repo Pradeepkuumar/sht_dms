@@ -8,6 +8,8 @@ class AppStorage {
   static const _selectedLocationKey = "selected_location";
   static const _dashboardTutorialKey = "dashboard_tutorial_shown";
   static const _orderListTutorialKey = "order_list_tutorial_shown";
+  static const _clientCodeKey = "client_code";
+  static const _baseUrlKey = "client_base_url";
 
   static void saveUser(LoginData user) {
     _box.write(_userKey, user.toJson());
@@ -54,5 +56,28 @@ class AppStorage {
   static void resetAllTutorials() {
     _box.remove(_dashboardTutorialKey);
     _box.remove(_orderListTutorialKey);
+  }
+
+  static void saveClientConfig(String clientCode, String baseUrl) {
+    _box.write(_clientCodeKey, clientCode);
+    _box.write(_baseUrlKey, baseUrl);
+  }
+
+  static String? getClientCode() {
+    return _box.read(_clientCodeKey);
+  }
+
+  static String? getBaseUrl() {
+    return _box.read(_baseUrlKey);
+  }
+
+  static bool hasClientConfig() {
+    final url = getBaseUrl();
+    return url != null && url.isNotEmpty;
+  }
+
+  static void clearClientConfig() {
+    _box.remove(_clientCodeKey);
+    _box.remove(_baseUrlKey);
   }
 }

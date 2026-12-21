@@ -40,9 +40,16 @@ class Orders {
   String? oRDERNUMBER;
   String? iTEMDESCRIPTION;
   int? customerId;
-  Null? rTOSTATUS;
+  String? rTOSTATUS;
   String? isOTP;
-  Null? helpDeskNo;
+  String? helpDeskNo;
+  // "PICKUP" or "DELIVERY"
+  String? tASK;
+  // item-check questions for a return pickup; empty when there are none
+  List<QcItem> qcList = [];
+
+  /// A return order on its pickup trip (customer's house), not the warehouse delivery trip.
+  bool get isPickup => pRODUCT == "REV" && tASK == "PICKUP";
 
   Orders(
       {this.rESULTFE,
@@ -65,7 +72,10 @@ class Orders {
       this.customerId,
       this.rTOSTATUS,
       this.isOTP,
-      this.helpDeskNo});
+      this.helpDeskNo,
+      this.tASK,
+      List<QcItem>? qcList})
+      : qcList = qcList ?? [];
 
   Orders.fromJson(Map<String, dynamic> json) {
     rESULTFE = json['RESULT_FE'];
@@ -89,6 +99,11 @@ class Orders {
     rTOSTATUS = json['RTO_STATUS'];
     isOTP = json['IsOTP'];
     helpDeskNo = json['HelpDeskNo'];
+    tASK = json['TASK'];
+    final qc = json['QC_LIST'];
+    qcList = qc is List
+        ? qc.whereType<Map>().map((e) => QcItem.fromJson(Map<String, dynamic>.from(e))).toList()
+        : [];
   }
 
   Map<String, dynamic> toJson() {
@@ -114,6 +129,22 @@ class Orders {
     data['RTO_STATUS'] = this.rTOSTATUS;
     data['IsOTP'] = this.isOTP;
     data['HelpDeskNo'] = this.helpDeskNo;
+    data['TASK'] = this.tASK;
+    data['QC_LIST'] = this.qcList.map((v) => v.toJson()).toList();
     return data;
   }
+}
+
+/// One item-check question of a return pickup, e.g. { "name": "Colour", "value": "Blue" }.
+class QcItem {
+  String name;
+  String value;
+
+  QcItem({required this.name, required this.value});
+
+  QcItem.fromJson(Map<String, dynamic> json)
+      : name = json['name']?.toString() ?? '',
+        value = json['value']?.toString() ?? '';
+
+  Map<String, dynamic> toJson() => {'name': name, 'value': value};
 }

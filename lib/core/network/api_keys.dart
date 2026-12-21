@@ -35,6 +35,11 @@ class ApiKeys {
   final String deliveryStatus = "deliveryStatus";
   final String DeliveredCode = "DeliveredCode";
   final String PaymentCollectedType = "PaymentCollectedType";
+  // return pickup (rvpPickup)
+  final String result = "result";
+  final String reasonCode = "reasonCode";
+  final String qc = "qc";
+  final String photo = "photo";
 
 }
 
@@ -56,4 +61,6 @@ class ApiEndpoints {
   final String getStatusCode = "/DELHOLI/GetStatusCode";
   // mark Order Delivered/Undelivered
   final String markOrderDeliverUnDeliver = "/DELHOLI/save";
+  // return pickup result: PICKED / QC_FAILED / NOT_PICKED (name may change when finalised)
+  final String rvpPickup = "/DELHOLI/rvpPickup";
 }

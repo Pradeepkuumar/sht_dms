@@ -2,6 +2,7 @@ part of 'app_pages.dart';
 
 abstract class Routes {
   static const SPLASH = '/splash';
+  static const CLIENT_CODE = '/client-code';
   static const LOGIN = '/login';
   static const DASHBOARD = '/dashboard';
   static const ORDER_LIST = '/order-list';

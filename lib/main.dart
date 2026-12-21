@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -7,6 +8,7 @@ import 'package:get_storage/get_storage.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:dms_app/appColors/appColors.dart';
 import 'package:dms_app/core/network/base_api_provider.dart';
+import 'package:dms_app/core/realtimeDb/realtime_db_provider.dart';
 import 'package:dms_app/modules/login/splash_screen.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'package:upgrader/upgrader.dart';
@@ -23,12 +25,13 @@ void main() async {
     return api;
   });
 
+  await Firebase.initializeApp();
 
-
-
-  // await Firebase.initializeApp(
-  //   options: DefaultFirebaseOptions.currentPlatform,
-  // );
+  await Get.putAsync<RealtimeDbProvider>(() async {
+    final db = RealtimeDbProvider();
+    await db.init();
+    return db;
+  });
 
   // FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
@@ -86,7 +89,7 @@ class _DMSAppState extends State<DMSApp> {
       builder: (context, child) {
         return ShowCaseWidget(
           builder: (context) => GetMaterialApp(
-            title: 'DMS App',
+            title: 'SHT_DMS',
             debugShowCheckedModeBanner: false,
             theme: ThemeData(
               useMaterial3: true,

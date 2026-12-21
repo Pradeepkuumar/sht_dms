@@ -50,7 +50,7 @@
     <key>UIApplicationSupportsIndirectInputEvents</key>
     <true/>
     <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-    <string>Location access is used to track order and improve operational accuracy</string>
+    <string>SHT DMS uses your location to record where an order is delivered, so the delivery location can be confirmed for the customer and dispatcher.</string>
     <key>UILaunchStoryboardName</key>
     <string>LaunchScreen</string>
     <key>UIMainStoryboardFile</key>
@@ -69,12 +69,14 @@
       <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
     <key>NSLocationWhenInUseUsageDescription</key>
-    <string>This app needs access to location when open.</string>
+    <string>SHT DMS uses your location while the app is open to show your position on the order map and record where an order is delivered.</string>
     <key>UIBackgroundModes</key>
     <array>
       <string>location</string>
     </array>
     <key>NSCameraUsageDescription</key>
-    <string>Would like to access your camera to add products / Profile. Your privacy is important to us, and we assure you that we will only use the camera for this purpose. Photos captured by your camera will not be stored or shared.</string>
+    <string>SHT DMS uses your camera to take a proof-of-delivery photo, which is uploaded with the order to confirm it was delivered.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>SHT DMS lets you choose a photo from your library to attach as proof of delivery for an order.</string>
   </dict>
 </plist>

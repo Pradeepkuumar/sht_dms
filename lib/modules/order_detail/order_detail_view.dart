@@ -1,6 +1,7 @@
 
 import 'package:dms_app/appConstants/appConstants.dart';
 import 'package:dms_app/modules/order_detail/response_models.dart';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -53,7 +54,13 @@ class OrderDetailView extends GetView<OrderDetailController> {
               const SizedBox(height: 16),
               _ConsigneeCard(order: order),
               const SizedBox(height: 16),
-              if(controller.orderType.value == DELIVERED) ...[
+              if (order.isPickup && controller.orderType.value == PICKED) ...[
+              // Return pickup: no OTP, Delivered To or payment fields
+              _RouteMapSection(controller: controller),
+              const SizedBox(height: 16),
+              _PickupConfirmationCard(order: order, controller: controller),
+              const SizedBox(height: 10),
+              ] else if(controller.orderType.value == DELIVERED) ...[
               _RouteMapSection(controller: controller),
               const SizedBox(height: 16),
               _DeliveryConfirmationCard(order: order, controller: controller),
@@ -87,22 +94,22 @@ class OrderDetailView extends GetView<OrderDetailController> {
                           ),
                         ),
                          ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () => {
-                            controller.paymentMode.value = "Online"
-                          },
-                          icon:  Icon(Icons.qr_code, color: controller.paymentMode.value == "Online" ? AppColors.white : AppColors.mainColor ),
-                          label:  Text('Online', style: TextStyle(color: controller.paymentMode.value == "Online" ? AppColors.white : AppColors.mainColor )),
-                          style: OutlinedButton.styleFrom(
-                              side: const BorderSide(color: AppColors.mainColor),
-                              backgroundColor: controller.paymentMode.value != "Online" ? AppColors.white : AppColors.green300,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          ),
-                        ),
-                                      ),
+                        //               const SizedBox(width: 8),
+                        //               Expanded(
+                        // child: ElevatedButton.icon(
+                        //   onPressed: () => {
+                        //     controller.paymentMode.value = "Online"
+                        //   },
+                        //   icon:  Icon(Icons.qr_code, color: controller.paymentMode.value == "Online" ? AppColors.white : AppColors.mainColor ),
+                        //   label:  Text('Online', style: TextStyle(color: controller.paymentMode.value == "Online" ? AppColors.white : AppColors.mainColor )),
+                        //   style: OutlinedButton.styleFrom(
+                        //       side: const BorderSide(color: AppColors.mainColor),
+                        //       backgroundColor: controller.paymentMode.value != "Online" ? AppColors.white : AppColors.green300,
+                        //     padding: const EdgeInsets.symmetric(vertical: 12),
+                        //     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        //   ),
+                        // ),
+                        //               ),
                                     ],
                                   ),
                       ],
@@ -110,10 +117,10 @@ class OrderDetailView extends GetView<OrderDetailController> {
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
-              Visibility(
-                visible: order.pRODUCT == "COD" && controller.paymentMode.value == "Online",
-                child: _PaymentQrSection(controller: controller)),
+              // const SizedBox(height: 10),
+              // Visibility(
+              //   visible: order.pRODUCT == "COD" && controller.paymentMode.value == "Online",
+              //   child: _PaymentQrSection(controller: controller)),
               const SizedBox(height: 10,),
               ]else ...[
               Card(
@@ -124,10 +131,10 @@ class OrderDetailView extends GetView<OrderDetailController> {
                       Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                       const Text('Undelivered Reason', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.black)),
+                       Text(order.isPickup ? 'Not Picked Reason' : 'Undelivered Reason', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.black)),
                       const SizedBox(height: 5,),
-                      utils.iconButtonWithRoundedBorder(controller.undeliveredReason.value.message ?? "please select reason", () async{
-                        Items selectedReason = await utils.customBottomSheet(title: "Select Undelivered Reason", items: controller.undeliveredReasonsData.value.items ?? [] , itemLabel: (e)=> e.message);
+                      utils.iconButtonWithRoundedBorder(controller.undeliveredReason.value.message ?? "Please select reason", () async{
+                        Items? selectedReason = await utils.customBottomSheet(title: order.isPickup ? "Select Not Picked Reason" : "Select Undelivered Reason", items: controller.undeliveredReasonsData.value , itemLabel: (e)=> e.message ?? "");
                           if(selectedReason != null){
                             controller.undeliveredReason.value = selectedReason;
                           }
@@ -151,7 +158,8 @@ class OrderDetailView extends GetView<OrderDetailController> {
   SliverAppBar _buildSliverAppBar(Orders order) {
     final statusColor = controller.getStatusColor(order.dELIVERYSTATUS ?? 'PLACED');
     return SliverAppBar(
-      expandedHeight: 140,
+      // extra room for the RTO tag, which wraps below the AWB in the half-width column
+      expandedHeight: (order.rTOSTATUS == "2" || order.isPickup) ? 190 : 160,
       pinned: true,
       stretch: true,
       title: const Text('Order Details', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
@@ -202,12 +210,23 @@ class OrderDetailView extends GetView<OrderDetailController> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('AWB: ${order.aWBNUMBER?? '—'}',
-                                style: const TextStyle(
-                                  color: AppColors.white,
-                                  fontSize: 15,
-                                  letterSpacing: 0.5,
-                                )),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text('AWB: ${order.aWBNUMBER?? '—'}',
+                                    style: const TextStyle(
+                                      color: AppColors.white,
+                                      fontSize: 15,
+                                      letterSpacing: 0.5,
+                                    )),
+                                  if (order.rTOSTATUS == "2")
+                                    const _RtoTag(),
+                                  if (order.isPickup)
+                                    const _PickupTag(),
+                                ],
+                              ),
                               const SizedBox(height: 4),
                               Text(order.oRDERNUMBER ?? order.aWBNUMBER ?? 'Order Detail',
                                 style: const TextStyle(
@@ -215,13 +234,13 @@ class OrderDetailView extends GetView<OrderDetailController> {
                                   fontSize: 15,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: -0.3,
-                                  
+
                                 ),
                                 maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
                                 softWrap: true,
                                 ),
-                          
+
                             ],
                           ),
                         ),
@@ -265,6 +284,66 @@ class OrderDetailView extends GetView<OrderDetailController> {
 
 
 updateOrderView(OrderDetailController controller) {
+  if (controller.isPickup && controller.orderType.value == PICKED) {
+    // "Picked" when every check is ticked PASS, else "QC Failed" (asks to confirm first)
+    return Card(
+      color: AppColors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(8.0),
+        child: Obx(() {
+          if (controller.allQcPassed) {
+            return utils.mainButton("Picked", () => controller.onPickedOrQcFailed(), AppColors.green700);
+          }
+          final missing = controller.qcPass.where((pass) => !pass).length;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(color: _qcFailColor, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '$missing ${missing == 1 ? 'check' : 'checks'} not marked PASS',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _qcFailText),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 50,
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () => controller.onPickedOrQcFailed(),
+                  icon: const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 20),
+                  label: const Text('QC Failed',
+                    style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _qcFailColor,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }),
+      ),
+    );
+  }
+  if (controller.isPickup && controller.orderType.value == NOT_PICKED) {
+    return Card(
+      color: AppColors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(8.0),
+        child: utils.mainButton("Mark Not Picked", () => controller.submitPickup(NOT_PICKED), AppColors.red400),
+      ),
+    );
+  }
   return Card(
     color: AppColors.white,
       child: Padding(
@@ -318,6 +397,8 @@ class _OrderInfoCard extends StatelessWidget {
           _InfoRow(label: 'Order No', value: order.oRDERNUMBER ?? '—'),
           _InfoRow(label: 'Description',  value: order.iTEMDESCRIPTION ?? '—'),
           _InfoRow(label: 'Weight',     value: '${order.aCTUALWEIGHT ?? 1} kg'),
+          if (order.isPickup)
+            const _InfoRow(label: 'Task', value: 'PICKUP (return)', valueColor: Color(0xFF1D4ED8), bold: true),
           _InfoRow(label: 'Payment',
             value: order.pRODUCT ?? '—',
             valueColor: order.pRODUCT == 'COD' ? AppColors.yellow900 : AppColors.green400),
@@ -795,6 +876,336 @@ class _StatusBadge extends StatelessWidget {
   }
 }
 
+class _RtoTag extends StatelessWidget {
+  const _RtoTag();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: const Color(0xFFC2410C),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.keyboard_return_rounded, size: 12, color: Colors.white),
+          SizedBox(width: 4),
+          Text(
+            'RTO',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.6,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+// QC Failed colours (the confirm sheet in order_detail_controller.dart uses the same values)
+const Color _qcFailColor = Color(0xFFC2410C);
+const Color _qcFailText = Color(0xFF9A3412);
+
+class _PickupTag extends StatelessWidget {
+  const _PickupTag();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1D4ED8),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.arrow_upward_rounded, size: 12, color: Colors.white),
+          SizedBox(width: 4),
+          Text(
+            'PICKUP',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.6,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+//  Pickup Confirmation Card (return pickup, replaces Delivery Confirmation)
+// ─────────────────────────────────────────────
+class _PickupConfirmationCard extends StatelessWidget {
+  final Orders order;
+  final OrderDetailController controller;
+
+  const _PickupConfirmationCard({required this.order, required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    return _SectionCard(
+      title: 'Pickup Confirmation',
+      icon: Icons.check_circle_outline,
+      child: Obx(() => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              const Text('Item Check', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.black)),
+              if (order.qcList.isNotEmpty)
+                Text(
+                  '${controller.qcPass.where((p) => p).length} of ${order.qcList.length} passed',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.grey600),
+                ),
+            ],
+          ),
+          if (order.qcList.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            const Text('Tap a check to mark it PASS if the item matches.',
+              style: TextStyle(fontSize: 12, color: AppColors.grey600)),
+          ],
+          const SizedBox(height: 10),
+          if (order.qcList.isEmpty)
+            const Text('No item checks for this order.', style: TextStyle(fontSize: 13, color: AppColors.grey600)),
+          for (var i = 0; i < order.qcList.length; i++) ...[
+            _QcCheckTile(
+              name: order.qcList[i].name,
+              value: order.qcList[i].value,
+              pass: controller.qcPass[i],
+              onTap: () => controller.toggleQcPass(i, !controller.qcPass[i]),
+            ),
+            const SizedBox(height: 10),
+          ],
+          const SizedBox(height: 6),
+
+          // Item photo (optional)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text.rich(
+                TextSpan(
+                  text: 'Item Photo ',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.black),
+                  children: [
+                    TextSpan(text: '(optional)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: AppColors.grey600)),
+                  ],
+                ),
+              ),
+              Visibility(
+                visible: controller.podImage.value != null,
+                child: InkWell(
+                  onTap: () => controller.showProofOfDeliveryDialog(),
+                  child: const Text('Change', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.secondColor)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (controller.podImage.value != null)
+            Container(
+              height: 200,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                image: DecorationImage(
+                  image: FileImage(controller.podImage.value!),
+                  fit: BoxFit.cover,
+                ),
+              ),
+            )
+          else
+            Material(
+              color: const Color(0xFFFAFAFA),
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                onTap: () => controller.showProofOfDeliveryDialog(),
+                borderRadius: BorderRadius.circular(12),
+                child: CustomPaint(
+                  painter: _DashedBorderPainter(color: const Color(0xFFBDBDBD), radius: 12),
+                  child: SizedBox(
+                    height: 92,
+                    width: double.infinity,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: const BoxDecoration(color: Color(0xFFE8EAF6), shape: BoxShape.circle),
+                          child: const Icon(Icons.photo_camera_outlined, size: 20, color: AppColors.secondColor),
+                        ),
+                        const SizedBox(width: 12),
+                        const Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Add item photo',
+                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.secondColor)),
+                            Text('Camera or gallery', style: TextStyle(fontSize: 12, color: AppColors.grey600)),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      )),
+    );
+  }
+}
+
+/// One QC check: small label on top, full-width value, PASS toggle top-right.
+class _QcCheckTile extends StatelessWidget {
+  final String name;
+  final String value;
+  final bool pass;
+  final VoidCallback onTap;
+
+  const _QcCheckTile({required this.name, required this.value, required this.pass, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: pass ? const Color(0xFFF1F8F1) : const Color(0xFFFFF7ED),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: pass ? const Color(0xFFA5D6A7) : const Color(0xFFFDBA74),
+          width: pass ? 1 : 1.5,
+        ),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 10, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      name.toUpperCase(),
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.6, color: AppColors.grey600),
+                    ),
+                  ),
+                  _PassChip(pass: pass),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                value,
+                style: const TextStyle(fontSize: 15, height: 1.4, fontWeight: FontWeight.w600, color: AppColors.black),
+              ),
+              if (!pass) ...[
+                const SizedBox(height: 8),
+                const Row(
+                  children: [
+                    Icon(Icons.error_outline, size: 14, color: _qcFailText),
+                    SizedBox(width: 6),
+                    Expanded(
+                      child: Text('Not ticked, counts as not matching',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: _qcFailText)),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PassChip extends StatelessWidget {
+  final bool pass;
+  const _PassChip({required this.pass});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      height: 30,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: pass ? const Color(0xFF2E7D32) : AppColors.white,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: pass ? const Color(0xFF2E7D32) : const Color(0xFF9E9E9E), width: 1.5),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (pass)
+            const Icon(Icons.check_rounded, size: 15, color: AppColors.white)
+          else
+            Container(
+              width: 14,
+              height: 14,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: const Color(0xFF757575), width: 1.5),
+              ),
+            ),
+          const SizedBox(width: 6),
+          Text('PASS',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: pass ? AppColors.white : const Color(0xFF424242),
+            )),
+        ],
+      ),
+    );
+  }
+}
+
+/// Dashed rounded-rectangle border for the empty photo box.
+class _DashedBorderPainter extends CustomPainter {
+  final Color color;
+  final double radius;
+  const _DashedBorderPainter({required this.color, required this.radius});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+    final rrect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0.75, 0.75, size.width - 1.5, size.height - 1.5),
+      Radius.circular(radius),
+    );
+    final path = ui.Path()..addRRect(rrect);
+    for (final metric in path.computeMetrics()) {
+      double distance = 0;
+      while (distance < metric.length) {
+        canvas.drawPath(metric.extractPath(distance, distance + 6), paint);
+        distance += 10;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedBorderPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
+}
 
 class _PaymentQrSection extends StatelessWidget {
   final OrderDetailController controller;

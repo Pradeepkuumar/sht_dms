@@ -141,11 +141,15 @@ class Utils extends GetxController {
                   color: textAndIconColor,
                 ),
                 const SizedBox(width: 5),
-                Text(
-                  title.toString(),
-                  style: TextStyle(
-                      fontSize: Get.context!.isPhone ? 12 : 15,
-                      color: textAndIconColor),
+                Flexible(
+                  child: Text(
+                    title.toString(),
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                    style: TextStyle(
+                        fontSize: Get.context!.isPhone ? 12 : 15,
+                        color: textAndIconColor),
+                  ),
                 )
               ],
             ),
@@ -310,6 +314,34 @@ class Utils extends GetxController {
         ],
       ),
       buttonColor: AppColors.main500,
+    );
+  }
+
+  /// Shows a server message in full (no line limit, scrolls if long) until the user taps OK.
+  fullMessageDialog(String title, String? message) {
+    closeLoadingDialog();
+    return Get.defaultDialog(
+      title: title,
+      titleStyle: const TextStyle(color: AppColors.red400, fontSize: 16),
+      backgroundColor: Get.isDarkMode ? AppColors.grey400 : AppColors.white,
+      content: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: Get.height * 0.5),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(5),
+          child: Text(
+            (message == null || message.trim().isEmpty)
+                ? 'Something went wrong. Please try again.'
+                : message,
+            softWrap: true,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: AppColors.black, fontSize: 15),
+          ),
+        ),
+      ),
+      textConfirm: 'OK',
+      confirmTextColor: AppColors.white,
+      buttonColor: AppColors.mainColor,
+      onConfirm: () => Get.back(),
     );
   }
 
@@ -790,18 +822,18 @@ class Utils extends GetxController {
         'http://maps.apple.com/?q=${Uri.encodeComponent(address)}',
       );
     } else {
-      // Google Maps Navigation
+      // Universal Google Maps link: opens the Maps app if installed,
+      // otherwise falls back to the browser. Avoids Android 11+ package
+      // visibility issues that block the google.navigation: intent scheme.
       uri = Uri.parse(
-        'google.navigation:q=${Uri.encodeComponent(address)}',
+        'https://www.google.com/maps/dir/?api=1&destination=${Uri.encodeComponent(address)}',
       );
     }
 
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
-    }
+    await launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+    );
   }
 
   Future<void> openUrlInBrowser(String url) async {

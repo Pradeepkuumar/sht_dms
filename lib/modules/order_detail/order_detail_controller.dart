@@ -106,12 +106,17 @@ class OrderDetailController extends GetxController  {
   final isShowMapView = false.obs;
   final routeError = ''.obs;
   final isMapReady = false.obs;
-  var undeliveredReasonsData = UndeliveredReasonsData().obs;
+  var undeliveredReasonsData = <Items>[].obs;
   var paymentVerificationData = QrPaymentVerificationData().obs;
   var isOnlinePaymentVerified = false.obs;
   var paymentMode = "".obs;
   var undeliveredReason = Items().obs;
   var orderType = "".obs;
+  // return pickup: one PASS tick per QC_LIST question
+  final qcPass = <bool>[].obs;
+
+  bool get isPickup => order.value.isPickup;
+  bool get allQcPassed => qcPass.every((pass) => pass);
 
   Completer<void>? _mapReadyCompleter;
   late Position position;
@@ -132,6 +137,7 @@ class OrderDetailController extends GetxController  {
      var arguments = Get.arguments ;
      order.value = arguments["order"];
      orderType.value = arguments["type"];
+     qcPass.value = List<bool>.filled(order.value.qcList.length, false);
     api = Get.find<ApiProvider>();
     user = AppStorage.getUser() ?? LoginData();
     isLoading.value = false;
@@ -358,7 +364,8 @@ class OrderDetailController extends GetxController  {
     try {
       final model = {
         apiKeys.statusCodeID: "0",
-        "Type": "forward"
+        // pickups use the reverse (Not Picked) reasons
+        "Type": isPickup ? "REVERSE" : "forward"
       };
 
       final response = await api.postRequest(
@@ -367,9 +374,9 @@ class OrderDetailController extends GetxController  {
         null,
       );
 
-      final result = BaseApiResponse.fromJson(response);
-      if (result.data != null) {
-        undeliveredReasonsData.value = UndeliveredReasonsData.fromJson(result.data);
+      if (response is List) {
+        undeliveredReasonsData.value =
+            response.map((e) => Items.fromJson(e)).toList();
       }
     } catch (e) {
       utils.errorDialog('something went wrong please try again after sometime');
@@ -398,8 +405,9 @@ class OrderDetailController extends GetxController  {
         paymentVerificationData.value = QrPaymentVerificationData.fromJson(result.data);
         if(paymentVerificationData.value.response == "1"){
           isOnlinePaymentVerified.value = true;
+        } else {
+          utils.errorSnackBar("Error", result.message ?? "");
         }
-        utils.errorSnackBar("Error", result.message ?? "");
       }
       utils.closeLoadingDialog();
     } catch (e) {
@@ -437,8 +445,9 @@ class OrderDetailController extends GetxController  {
       );
 
       final result = BaseApiResponse.fromJson(response);
+      utils.closeLoadingDialog();
       if (result.success == true) {
-        utils.closeLoadingDialog();
+
         utils.successSnackBar(
           'OTP Sent',
           'An OTP has been sent to your registered mobile number.',
@@ -481,12 +490,25 @@ class OrderDetailController extends GetxController  {
     }
   }
 
-  Future<void> markOrderDeliverUnDeliver(String type) async {
-    if(currentLocation.value == null){
-       utils.errorSnackBar("Warning" ,"please enable location");
-        getCurrentLocation();
-       return;
+  /// Makes sure we have the driver's location before saving. If it is missing,
+  /// asks for it (permission prompt included) and waits, so the save carries on
+  /// afterwards instead of stopping at the prompt.
+  Future<bool> _ensureLocation() async {
+    if (currentLocation.value != null) return true;
+    try {
+      await getCurrentLocation();
+    } catch (e) {
+      debugPrint('Location Error: $e');
     }
+    if (currentLocation.value == null) {
+      utils.errorSnackBar("Warning", "please enable location");
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> markOrderDeliverUnDeliver(String type) async {
+    if (!await _ensureLocation()) return;
 
     if(type == DELIVERED){
       if(order.value.isOTP == "1" && !isOtpVerified.value){
@@ -501,14 +523,14 @@ class OrderDetailController extends GetxController  {
          utils.errorSnackBar("Error", "Please enter COD amount");
          return;
       }
-      if(podImage.value == null){
-        utils.errorSnackBar("Error", "Please upload proof of delivery");
-         return;
-      }
-      if(signature.value == null){
-        utils.errorSnackBar("Error", "Please upload customer signature");
-         return;
-      }
+      // if(podImage.value == null){
+      //   utils.errorSnackBar("Error", "Please upload proof of delivery");
+      //    return;
+      // }
+      // if(signature.value == null){
+      //   utils.errorSnackBar("Error", "Please upload customer signature");
+      //    return;
+      // }
       if(order.value.pRODUCT == "COD" && paymentMode.value.isEmpty){
          utils.errorSnackBar("Error", "Please select order payment mode");
          return;
@@ -556,16 +578,273 @@ class OrderDetailController extends GetxController  {
       );
 
       final result = BaseApiResponse.fromJson(response);
+      utils.closeLoadingDialog();
       if (result.success == true) {
-        utils.closeLoadingDialog();
         utils.dialogSuccess("Order Status Updated Successfully", (){
             Get.back();
             Get.back();
         });
+      }else {
+        utils.errorDialog(result.message);
       }
     } catch (e) {
       utils.errorDialog('something went wrong please try again after sometime');
       utils.closeLoadingDialog();
+    }
+  }
+
+  // ─────────────────────────────────────────────
+  //  Return pickup
+  // ─────────────────────────────────────────────
+
+  void toggleQcPass(int index, bool value) {
+    if (index < 0 || index >= qcPass.length) return;
+    qcPass[index] = value;
+  }
+
+  /// "Picked" when every check has PASS ticked; otherwise asks the driver to
+  /// confirm the item doesn't match, then sends QC_FAILED.
+  Future<void> onPickedOrQcFailed() async {
+    if (allQcPassed) {
+      await submitPickup(PICKED);
+      return;
+    }
+    final confirmed = await _showQcFailedSheet();
+    if (confirmed == true) {
+      await submitPickup(QC_FAILED);
+    }
+  }
+
+  /// Bottom sheet asking the driver to confirm QC Failed. Shows every check as a
+  /// card (label, full-width expected value, PASS / Not matching pill).
+  /// Returns true on "Yes, mark QC Failed".
+  Future<bool?> _showQcFailedSheet() {
+    const failColor = Color(0xFFC2410C);
+    const failText = Color(0xFF9A3412);
+    final qcList = order.value.qcList;
+
+    Widget pill(bool pass) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: pass ? const Color(0xFFE8F5E9) : const Color(0xFFFFEDD5),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            pass ? 'PASS' : 'Not matching',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: pass ? const Color(0xFF1B5E20) : failText,
+            ),
+          ),
+        );
+
+    Widget checkCard(int i) {
+      final pass = qcPass[i];
+      return Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+          color: pass ? AppColors.white : const Color(0xFFFFF7ED),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: pass ? AppColors.grey200 : const Color(0xFFFDBA74),
+            width: pass ? 1 : 1.5,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    qcList[i].name.toUpperCase(),
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.6, color: AppColors.grey600),
+                  ),
+                ),
+                pill(pass),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              qcList[i].value,
+              style: const TextStyle(fontSize: 14, height: 1.45, fontWeight: FontWeight.w600, color: AppColors.black),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Failing checks first, so the reason is visible without scrolling.
+    final displayOrder = [
+      for (var i = 0; i < qcList.length; i++) if (!qcPass[i]) i,
+      for (var i = 0; i < qcList.length; i++) if (qcPass[i]) i,
+    ];
+
+    return Get.bottomSheet<bool>(
+      SafeArea(
+        child: Container(
+          constraints: BoxConstraints(maxHeight: Get.height * 0.85),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+          decoration: const BoxDecoration(
+            color: AppColors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40, height: 4,
+                  decoration: BoxDecoration(color: AppColors.grey300, borderRadius: BorderRadius.circular(2)),
+                ),
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(top: 18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 56, height: 56,
+                          decoration: const BoxDecoration(color: Color(0xFFFFEDD5), shape: BoxShape.circle),
+                          child: const Icon(Icons.warning_amber_rounded, color: failColor, size: 28),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      const Text('Mark as QC Failed?',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.black)),
+                      const SizedBox(height: 4),
+                      const Text("Don't pick up. The item stays with the customer.",
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 14, height: 1.45, color: AppColors.grey600)),
+                      const SizedBox(height: 18),
+                      const Text('CHECK RESULTS',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.6, color: AppColors.grey600)),
+                      const SizedBox(height: 8),
+                      for (final i in displayOrder) ...[
+                        checkCard(i),
+                        const SizedBox(height: 8),
+                      ],
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEEF2FA),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.info_outline_rounded, size: 18, color: AppColors.secondColor),
+                            SizedBox(width: 10),
+                            Expanded(
+                              child: Text('Missed a tick? Go back and mark it PASS.',
+                                style: TextStyle(fontSize: 13, height: 1.45, color: Color(0xFF1F2A44))),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                height: 52,
+                child: ElevatedButton(
+                  onPressed: () => Get.back(result: true),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: failColor,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('Yes, mark QC Failed',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.white)),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 48,
+                child: OutlinedButton(
+                  onPressed: () => Get.back(result: false),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: AppColors.mainColor, width: 1.5),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('Go back',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.mainColor)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+    );
+  }
+
+  /// Sends the pickup result to rvpPickup. [result] is PICKED, QC_FAILED or NOT_PICKED.
+  Future<void> submitPickup(String result) async {
+    if (result == NOT_PICKED && undeliveredReason.value.statusCode == null) {
+      utils.errorSnackBar("Error", "Please select a not picked reason");
+      return;
+    }
+    if (!await _ensureLocation()) return;
+
+    final qc = result == NOT_PICKED
+        ? <Map<String, dynamic>>[]
+        : [
+            for (var i = 0; i < order.value.qcList.length; i++)
+              {
+                'name': order.value.qcList[i].name,
+                'value': order.value.qcList[i].value,
+                'pass': qcPass[i],
+              }
+          ];
+
+    isLoading.value = true;
+    utils.showLoadingDialog("Updating Pickup Please wait ...");
+    try {
+      final model = {
+        apiKeys.emailID: user.userData?.emailId.toString(),
+        apiKeys.awbNumber: order.value.aWBNUMBER.toString(),
+        apiKeys.result: result,
+        apiKeys.reasonCode: result == NOT_PICKED ? undeliveredReason.value.statusCode : 0,
+        apiKeys.qc: qc,
+        apiKeys.latitude: currentLocation.value?.latitude.toString(),
+        apiKeys.longitude: currentLocation.value?.longitude.toString(),
+        apiKeys.photo: result == NOT_PICKED ? "" : podImageBase64.value,
+      };
+
+      final response = await api.postRequestKeepErrorBody(
+        apiEndPoints.DMS + apiEndPoints.rvpPickup,
+        model,
+      );
+
+      utils.closeLoadingDialog();
+      if (response is! Map<String, dynamic>) {
+        utils.fullMessageDialog("Pickup not saved", null);
+        return;
+      }
+      final apiResult = BaseApiResponse.fromJson(response);
+      if (apiResult.success == true) {
+        utils.dialogSuccess("Pickup Updated Successfully", () {
+          Get.back();
+          Get.back();
+        });
+      } else {
+        utils.fullMessageDialog("Pickup not saved", apiResult.message);
+      }
+    } catch (e) {
+      debugPrint('Pickup Error: $e');
+      utils.fullMessageDialog("Pickup not saved", 'something went wrong please try again after sometime');
+    } finally {
+      isLoading.value = false;
     }
   }
 

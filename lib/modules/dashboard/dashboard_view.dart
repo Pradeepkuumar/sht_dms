@@ -327,7 +327,8 @@ class DashboardView extends GetView<DashboardController> {
                     child: ElevatedButton(
                       onPressed: () {
                         AppStorage.clearUser();
-                        Get.offAllNamed(Routes.LOGIN);
+                        AppStorage.clearClientConfig();
+                        Get.offAllNamed(Routes.CLIENT_CODE);
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.red400,
@@ -452,7 +453,7 @@ class DashboardView extends GetView<DashboardController> {
                                   controller.collectedPaymentData.value.items;
                               final hasData = items != null &&
                                   items.isNotEmpty &&
-                                  (items.first.rESPONSE ?? 0) == 1;
+                                  (items.first.response ?? 0) == 1;
                               final totalPaymentStr = hasData
                                   ? (items.first.totalPayment ?? '0')
                                   : '0';
@@ -462,12 +463,9 @@ class DashboardView extends GetView<DashboardController> {
                               final onlinePaymentsStr = hasData
                                   ? (items.first.onlinePayments ?? '0')
                                   : '0';
-                              final totalPayment =
-                                  double.tryParse(totalPaymentStr);
-                              final cashPayments =
-                                  double.tryParse(cashPaymentsStr);
-                              final onlinePayments =
-                                  double.tryParse(onlinePaymentsStr);
+                              final totalPayment = double.tryParse(totalPaymentStr);
+                              final cashPayments = double.tryParse(cashPaymentsStr);
+                              final onlinePayments = double.tryParse(onlinePaymentsStr);
 
                               return Container(
                                 width: double.infinity,
@@ -507,27 +505,27 @@ class DashboardView extends GetView<DashboardController> {
                                       maxLines: 1,
                                     ),
                                     SizedBox(height: 10.capH()),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: _paymentMiniChip(
-                                            label: 'Cash',
-                                            value: cashPayments ?? 0.0,
-                                            color: AppColors.yellow900,
-                                            icon: Icons.money_outlined,
-                                          ),
-                                        ),
-                                        SizedBox(width: 10.capW()),
-                                        Expanded(
-                                          child: _paymentMiniChip(
-                                            label: 'Online',
-                                            value: onlinePayments ?? 0.0,
-                                            color: AppColors.green400,
-                                            icon: Icons.qr_code_2,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                    // Row(
+                                    //   children: [
+                                    //     Expanded(
+                                    //       child: _paymentMiniChip(
+                                    //         label: 'Cash',
+                                    //         value: cashPayments ?? 0.0,
+                                    //         color: AppColors.yellow900,
+                                    //         icon: Icons.money_outlined,
+                                    //       ),
+                                    //     ),
+                                    //     SizedBox(width: 10.capW()),
+                                    //     Expanded(
+                                    //       child: _paymentMiniChip(
+                                    //         label: 'Online',
+                                    //         value: onlinePayments ?? 0.0,
+                                    //         color: AppColors.green400,
+                                    //         icon: Icons.qr_code_2,
+                                    //       ),
+                                    //     ),
+                                    //   ],
+                                    // ),
                                   ],
                                 ),
                               );
