@@ -491,6 +491,12 @@ class _OrderListViewState extends State<OrderListView> {
                               color: _PickupTag._color,
                               icon: Icons.fact_check_rounded,
                             ),
+                          if (order?.hasBoxes == true)
+                            _MetaChip(
+                              label: '${order!.boxes.length} Box${order.boxes.length == 1 ? '' : 'es'} · ${order.scannedBoxCount} scanned',
+                              color: const Color(0xFF3730A3),
+                              icon: Icons.inventory_2_rounded,
+                            ),
                         ],
                       ),
 

@@ -13,6 +13,7 @@ import 'package:dms_app/global.dart';
 import 'package:dms_app/utils/customtextfield/customtextfield.dart';
 import 'package:pin_code_fields/pin_code_fields.dart';
 import '../order_list/order_data_model.dart';
+import 'box_scan_view.dart';
 import 'order_detail_controller.dart';
 
 
@@ -1348,6 +1349,11 @@ class _DeliveryConfirmationCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 8),
+          // box scan comes first, only when the order has boxes
+          if (controller.hasBoxes) ...[
+            BoxScanSection(controller: controller),
+            const SizedBox(height: 16),
+          ],
           if(order.isOTP == "1")...[
           const Text('OTP Verification', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.black)),
           const SizedBox(height: 4),

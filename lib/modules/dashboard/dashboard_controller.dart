@@ -8,6 +8,7 @@ import 'package:showcaseview/showcaseview.dart';
 import 'package:dms_app/global.dart';
 import 'package:dms_app/modules/dashboard/model.dart';
 import 'package:dms_app/modules/login/model.dart';
+import 'package:dms_app/modules/pickup/pickup_service.dart';
 
 import '../../core/network/base_api_provider.dart';
 import '../../core/network/base_api_response.dart';
@@ -22,6 +23,8 @@ class DashboardController extends GetxController {
   var user = LoginData();
   var dashBoardData = DashboardData().obs;
   var collectedPaymentData = CodAmountData().obs;
+  // warehouse pickups: the dashboard tile shows how many are open
+  final pickupService = Get.find<PickupService>();
   var isB2COrder = false.obs;
   var isC2COrder = false.obs;
 
@@ -48,7 +51,8 @@ class DashboardController extends GetxController {
     super.onReady();
     checkAppUpdate();
     await getDashBoardData(); 
-    await fetchCollectedPaymentData(); 
+    await fetchCollectedPaymentData();
+    await pickupService.fetchPickups();
   }
 
 

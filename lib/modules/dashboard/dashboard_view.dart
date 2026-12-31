@@ -14,10 +14,11 @@ class DashboardView extends GetView<DashboardController> {
 
   Widget _statTile({
     required String label,
-    required int count,
+    required int? count,
     required Color color,
     required IconData icon,
     required VoidCallback onTap,
+    bool showArrow = false,
   }) {
     return Expanded(
       child: InkWell(
@@ -55,7 +56,7 @@ class DashboardView extends GetView<DashboardController> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           utils.tvCustom(
-                            count.toString(),
+                            count?.toString() ?? '-',
                             AppColors.black,
                             17,
                             textAlignment: TextAlign.start,
@@ -73,6 +74,9 @@ class DashboardView extends GetView<DashboardController> {
                         ],
                       ),
                     ),
+                    if (showArrow)
+                      Icon(Icons.chevron_right_rounded,
+                          color: AppColors.grey500, size: 22.capR()),
                   ],
                 ),
               ),
@@ -438,7 +442,8 @@ class DashboardView extends GetView<DashboardController> {
                   child: RefreshIndicator(
                     onRefresh: () async => {
                       controller.getDashBoardData(),
-                      controller.fetchCollectedPaymentData()
+                      controller.fetchCollectedPaymentData(),
+                      controller.pickupService.fetchPickups()
                     },
                     child: Align(
                       alignment: Alignment.topCenter,
@@ -731,6 +736,21 @@ class DashboardView extends GetView<DashboardController> {
                                           onTap: () {
                                             Get.toNamed(Routes.ORDER_LIST,
                                                 arguments: 3);
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                    SizedBox(height: 10.capH()),
+                                    Row(
+                                      children: [
+                                        _statTile(
+                                          label: 'Pickups',
+                                          count: controller.pickupService.openCount,
+                                          color: AppColors.purple500,
+                                          icon: Icons.warehouse_rounded,
+                                          showArrow: true,
+                                          onTap: () {
+                                            Get.toNamed(Routes.PICKUP_LIST);
                                           },
                                         ),
                                       ],

@@ -47,9 +47,14 @@ class Orders {
   String? tASK;
   // item-check questions for a return pickup; empty when there are none
   List<QcItem> qcList = [];
+  // boxes to scan before delivery; empty when the order has none (then no box scan)
+  List<BoxItem> boxes = [];
 
   /// A return order on its pickup trip (customer's house), not the warehouse delivery trip.
   bool get isPickup => pRODUCT == "REV" && tASK == "PICKUP";
+
+  bool get hasBoxes => boxes.isNotEmpty;
+  int get scannedBoxCount => boxes.where((b) => b.isScanned).length;
 
   Orders(
       {this.rESULTFE,
@@ -74,8 +79,10 @@ class Orders {
       this.isOTP,
       this.helpDeskNo,
       this.tASK,
-      List<QcItem>? qcList})
-      : qcList = qcList ?? [];
+      List<QcItem>? qcList,
+      List<BoxItem>? boxes})
+      : qcList = qcList ?? [],
+        boxes = boxes ?? [];
 
   Orders.fromJson(Map<String, dynamic> json) {
     rESULTFE = json['RESULT_FE'];
@@ -104,6 +111,10 @@ class Orders {
     qcList = qc is List
         ? qc.whereType<Map>().map((e) => QcItem.fromJson(Map<String, dynamic>.from(e))).toList()
         : [];
+    final boxList = json['BOXES'];
+    boxes = boxList is List
+        ? boxList.whereType<Map>().map((e) => BoxItem.fromJson(Map<String, dynamic>.from(e))).toList()
+        : [];
   }
 
   Map<String, dynamic> toJson() {
@@ -131,8 +142,31 @@ class Orders {
     data['HelpDeskNo'] = this.helpDeskNo;
     data['TASK'] = this.tASK;
     data['QC_LIST'] = this.qcList.map((v) => v.toJson()).toList();
+    data['BOXES'] = this.boxes.map((v) => v.toJson()).toList();
     return data;
   }
+}
+
+/// One box of an order, e.g. { "box_no": "LEG00001234-01", "scan_status": 0 }.
+/// scan_status: 0 = not scanned, 1 = scanned, 2 = missing.
+class BoxItem {
+  static const int notScanned = 0;
+  static const int scanned = 1;
+  static const int missing = 2;
+
+  String boxNo;
+  int scanStatus;
+
+  BoxItem({required this.boxNo, this.scanStatus = notScanned});
+
+  bool get isScanned => scanStatus == scanned;
+  bool get isMissing => scanStatus == missing;
+
+  BoxItem.fromJson(Map<String, dynamic> json)
+      : boxNo = json['box_no']?.toString() ?? '',
+        scanStatus = int.tryParse(json['scan_status']?.toString() ?? '') ?? notScanned;
+
+  Map<String, dynamic> toJson() => {'box_no': boxNo, 'scan_status': scanStatus};
 }
 
 /// One item-check question of a return pickup, e.g. { "name": "Colour", "value": "Blue" }.

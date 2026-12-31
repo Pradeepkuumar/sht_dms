@@ -40,6 +40,21 @@ class ApiKeys {
   final String reasonCode = "reasonCode";
   final String qc = "qc";
   final String photo = "photo";
+  // box scan (scanBox)
+  final String boxNo = "box_no";
+  // save (deliver): comma-separated scanned box numbers
+  final String scannedBoxes = "scannedBoxes";
+  // warehouse pickup (pickupArrived, pickupScan, pickupFinish)
+  final String prsId = "prsId";
+  final String scheduledPrsId = "scheduledPrsId";
+  final String arrivedAt = "arrivedAt";
+  final String scannedCode = "scannedCode";
+  final String scannedAt = "scannedAt";
+  final String finishedAt = "finishedAt";
+  final String reason = "reason";
+  final String orders = "orders";
+  final String missingBoxes = "missingBoxes";
+  final String uncheckedCodes = "uncheckedCodes";
 
 }
 
@@ -63,4 +78,12 @@ class ApiEndpoints {
   final String markOrderDeliverUnDeliver = "/DELHOLI/save";
   // return pickup result: PICKED / QC_FAILED / NOT_PICKED (name may change when finalised)
   final String rvpPickup = "/DELHOLI/rvpPickup";
+  // box scan result: status 1 = scanned, 2 = missing, box_no = list of box numbers
+  final String scanBox = "/DELHOLI/scanBox";
+  // warehouse pickup (PRS); see modules/pickup
+  final String pickupList = "/DELHOLI/pickupList";
+  final String pickupDetails = "/DELHOLI/pickupDetails";
+  final String pickupArrived = "/DELHOLI/pickupArrived";
+  final String pickupScan = "/DELHOLI/pickupScan";
+  final String pickupFinish = "/DELHOLI/pickupFinish";
 }

@@ -8,6 +8,7 @@ import 'package:dms_app/core/network/base_api_provider.dart';
 import 'package:dms_app/core/network/base_api_response.dart';
 import 'package:dms_app/global.dart';
 import 'package:dms_app/modules/login/model.dart';
+import 'package:dms_app/modules/order_detail/box_scan_view.dart';
 import 'package:dms_app/modules/order_detail/qr_payment_data_model.dart';
 import 'package:dms_app/modules/order_list/order_data_model.dart';
 import 'package:dms_app/modules/order_detail/response_models.dart';
@@ -115,8 +116,19 @@ class OrderDetailController extends GetxController  {
   // return pickup: one PASS tick per QC_LIST question
   final qcPass = <bool>[].obs;
 
+  // box scan: a working copy of order.boxes; empty → no box scan, delivery works as before
+  final boxes = <BoxItem>[].obs;
+  final manualBoxNo = TextEditingController();
+  final boxScanMessage = ''.obs;
+  final boxScanMessageOk = true.obs;
+  bool _boxRequestBusy = false;
+  bool get isBoxRequestBusy => _boxRequestBusy;
+
   bool get isPickup => order.value.isPickup;
   bool get allQcPassed => qcPass.every((pass) => pass);
+  bool get hasBoxes => boxes.isNotEmpty;
+  int get scannedBoxCount => boxes.where((b) => b.isScanned).length;
+  List<BoxItem> get boxesNotScanned => boxes.where((b) => !b.isScanned).toList();
 
   Completer<void>? _mapReadyCompleter;
   late Position position;
@@ -138,10 +150,19 @@ class OrderDetailController extends GetxController  {
      order.value = arguments["order"];
      orderType.value = arguments["type"];
      qcPass.value = List<bool>.filled(order.value.qcList.length, false);
+     boxes.value = order.value.boxes
+         .map((b) => BoxItem(boxNo: b.boxNo, scanStatus: b.scanStatus))
+         .toList();
     api = Get.find<ApiProvider>();
     user = AppStorage.getUser() ?? LoginData();
     isLoading.value = false;
     super.onInit();
+  }
+
+  @override
+  void onClose() {
+    manualBoxNo.dispose();
+    super.onClose();
   }
 
   @override
@@ -539,7 +560,12 @@ class OrderDetailController extends GetxController  {
          utils.errorSnackBar("Error", "Please Verify Online Payment Status");
          return;
       }
-      
+      // Boxes not scanned: ask first; proceeding marks them missing (scan_box status 2)
+      if (hasBoxes && boxesNotScanned.isNotEmpty) {
+        final carryOn = await _confirmBoxesNotScanned();
+        if (!carryOn) return;
+      }
+
     }else{
       if(undeliveredReason.value.statusCode == null){
         utils.errorSnackBar("Error", "Please select a un-delivered reason");
@@ -565,12 +591,11 @@ class OrderDetailController extends GetxController  {
         apiKeys.DeliveredCode: type == DELIVERED ? "999" : undeliveredReason.value.statusCode,
         apiKeys.PaymentCollectedType: type == DELIVERED ? paymentMode.value : "",
         apiKeys.product: order.value.pRODUCT,
+        // boxes scanned on this order, comma separated; the backend marks the others missing
+        if (type == DELIVERED && hasBoxes)
+          apiKeys.scannedBoxes: boxes.where((b) => b.isScanned).map((b) => b.boxNo).join(','),
 
       };
-      if(kDebugMode){
-        print(model);
-      }
-
       final response = await api.postRequest(
         apiEndPoints.DMS+apiEndPoints.markOrderDeliverUnDeliver,
         model,
@@ -591,6 +616,99 @@ class OrderDetailController extends GetxController  {
       utils.errorDialog('something went wrong please try again after sometime');
       utils.closeLoadingDialog();
     }
+  }
+
+  // ─────────────────────────────────────────────
+  //  Box scan
+  // ─────────────────────────────────────────────
+
+  void openBoxScanner() {
+    boxScanMessage.value = '';
+    Get.to(() => const BoxScanView());
+  }
+
+  /// Sends box numbers to scan_box with [status] (BoxItem.scanned, 1, for each scan).
+  /// Returns null on success, else the message to show.
+  Future<String?> _sendBoxStatus(List<String> boxNos, int status) async {
+    try {
+      final model = {
+        apiKeys.status: status,
+        apiKeys.boxNo: boxNos[0],
+        apiKeys.awbNumber: order.value.aWBNUMBER.toString(),
+        apiKeys.emailID: user.userData?.emailId.toString(),
+      };
+      final response = await api.postRequestKeepErrorBody(
+        apiEndPoints.DMS + apiEndPoints.scanBox,
+        model,
+      );
+      if (response is! Map<String, dynamic>) return 'Box update failed. Please try again.';
+      final result = BaseApiResponse.fromJson(response);
+      if (result.success == true) return null;
+      return (result.message ?? '').isNotEmpty ? result.message : 'Box update failed. Please try again.';
+    } catch (e) {
+      debugPrint('Scan box error: $e');
+      return 'something went wrong please try again after sometime';
+    }
+  }
+
+  /// A box number from the camera or typed with Add: both do the same thing.
+  Future<void> onBoxCode(String raw) async {
+    final code = raw.trim();
+    if (code.isEmpty || _boxRequestBusy) return;
+
+    final index = boxes.indexWhere((b) => b.boxNo.toUpperCase() == code.toUpperCase());
+    if (index == -1) {
+      _setBoxMessage('$code is not in this order', false);
+      return;
+    }
+    final box = boxes[index];
+    if (box.isScanned) {
+      _setBoxMessage('${box.boxNo} already scanned', true);
+      return;
+    }
+
+    _boxRequestBusy = true;
+    _setBoxMessage('Saving ${box.boxNo} ...', true);
+    final error = await _sendBoxStatus([box.boxNo], BoxItem.scanned);
+    _boxRequestBusy = false;
+
+    if (error != null) {
+      _setBoxMessage(error, false);
+      return;
+    }
+    box.scanStatus = BoxItem.scanned;
+    boxes.refresh();
+    manualBoxNo.clear();
+    _setBoxMessage('${box.boxNo} scanned · saved', true);
+  }
+
+  void _setBoxMessage(String message, bool ok) {
+    boxScanMessage.value = message;
+    boxScanMessageOk.value = ok;
+  }
+
+  /// Shown when Deliver is tapped with boxes not scanned. "Yes, proceed" returns true
+  /// (the delivery is saved and the backend marks the unscanned boxes missing);
+  /// "Scan remaining boxes" opens the scanner.
+  Future<bool> _confirmBoxesNotScanned() async {
+    final pending = boxesNotScanned;
+    final choice = await Get.bottomSheet<String>(
+      BoxesNotScannedSheet(
+        pending: pending,
+        scannedCount: scannedBoxCount,
+        totalCount: boxes.length,
+      ),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+    );
+
+    if (choice == 'scan') {
+      openBoxScanner();
+      return false;
+    }
+    // proceed: the save call sends only the scanned boxes (scannedBoxes);
+    // the backend marks the rest missing
+    return choice == 'proceed';
   }
 
   // ─────────────────────────────────────────────

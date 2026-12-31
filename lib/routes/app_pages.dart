@@ -8,6 +8,9 @@ import '../modules/dashboard/dashboard_binding.dart';
 import '../modules/dashboard/dashboard_view.dart';
 import '../modules/order_list/order_list_binding.dart';
 import '../modules/order_list/order_list_view.dart';
+import '../modules/pickup/pickup_list_binding.dart';
+import '../modules/pickup/pickup_list_view.dart';
+import '../modules/pickup/pickup_detail_view.dart';
 import '../modules/order_detail/order_detail_binding.dart';
 import '../modules/order_detail/order_detail_view.dart';
 
@@ -41,6 +44,15 @@ class AppPages {
       name: Routes.ORDER_LIST,
       page: () =>  OrderListView(),
       binding: OrderListBinding(),
+    ),
+    GetPage(
+      name: Routes.PICKUP_LIST,
+      page: () => const PickupListView(),
+      binding: PickupListBinding(),
+    ),
+    GetPage(
+      name: Routes.PICKUP_DETAIL,
+      page: () => PickupDetailView(pickupKey: Get.arguments),
     ),
     GetPage(
       name: Routes.ORDER_DETAIL,

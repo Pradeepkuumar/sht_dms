@@ -1,6 +1,5 @@
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -12,6 +11,7 @@ import 'package:dms_app/global.dart';
 import '../../modules/login/model.dart';
 import '../../routes/app_pages.dart';
 import '../appStorage/appStorage.dart';
+import 'api_logger.dart';
 
 class ApiProvider extends GetxService {
   late Dio _dio;
@@ -73,6 +73,11 @@ class ApiProvider extends GetxService {
       ),
     );
 
+    /// Request / response logger (debug builds only; added last so it logs the final headers)
+    if (kDebugMode) {
+      _dio.interceptors.add(ApiLogInterceptor());
+    }
+
     return this;
   }
 
@@ -91,10 +96,6 @@ class ApiProvider extends GetxService {
   }) async {
     try {
       final response = await _dio.get(endpoint, queryParameters: query);
-      if (kDebugMode) {
-        print("Request Model : ${endpoint}--> ${jsonEncode(query)}");
-        print("Response Body : ${jsonEncode(response.data)}");
-      }
       return response.data;
     } on DioException catch (e) {
       throw _handleDioError(e);
@@ -111,10 +112,6 @@ class ApiProvider extends GetxService {
   ) async {
     try {
       final response = await _dio.post(endpoint, data: body, queryParameters: query);
-      if (kDebugMode) {
-        print("Request Model : ${endpoint}-->${jsonEncode(body)}");
-        print("Response Body : ${jsonEncode(response.data)}");
-      }
       return response.data;
     } on DioException catch (e) {
       throw _handleDioError(e);
@@ -132,24 +129,35 @@ class ApiProvider extends GetxService {
   ) async {
     try {
       final response = await _dio.post(endpoint, data: body);
-      if (kDebugMode) {
-        print("Request Model : ${endpoint}-->${jsonEncode(body)}");
-        print("Response Body : ${jsonEncode(response.data)}");
-      }
       return response.data;
     } on DioException catch (e) {
       final data = e.response?.data;
       if (e.type == DioExceptionType.badResponse &&
           e.response?.statusCode != 401 &&
           data is Map<String, dynamic>) {
-        if (kDebugMode) {
-          print("Error Body [${e.response?.statusCode}] : ${jsonEncode(data)}");
-        }
         return data;
       }
       throw _handleDioError(e);
     } catch (e) {
       throw Exception("Something went wrong. Please try again.");
+    }
+  }
+
+  /// Like [postRequest], but never throws: gives the HTTP status (null when no
+  /// answer came) with the body, so the caller can tell a refusal from no signal.
+  Future<({int? status, dynamic body})> postForReply(
+    String endpoint,
+    Map<String, dynamic> body, {
+    Map<String, dynamic>? headers,
+  }) async {
+    try {
+      final response =
+          await _dio.post(endpoint, data: body, options: Options(headers: headers));
+      return (status: response.statusCode, body: response.data as dynamic);
+    } on DioException catch (e) {
+      return (status: e.response?.statusCode, body: e.response?.data as dynamic);
+    } catch (_) {
+      return (status: null, body: null);
     }
   }
 
@@ -162,10 +170,6 @@ class ApiProvider extends GetxService {
   ) async {
     try {
       final response = await _dio.put(endpoint, data: body);
-      if (kDebugMode) {
-        print("Request Model : ${endpoint}--> ${jsonEncode(body)}");
-        print("Response Body : ${jsonEncode(response.data)}");
-      }
       return response.data;
     } on DioException catch (e) {
       throw _handleDioError(e);
@@ -201,10 +205,6 @@ class ApiProvider extends GetxService {
       }
 
       final response = await _dio.post(endpoint, data: formData);
-      if (kDebugMode) {
-        print("Request Model : ${endpoint}--> fields: ${formData.fields}, files: ${formData.files.map((f) => f.key).toList()}");
-        print("Response Body : ${jsonEncode(response.data)}");
-      }
       return response.data;
     } on DioException catch (e) {
       throw _handleDioError(e);

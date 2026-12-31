@@ -64,6 +64,11 @@ android {
     }
 }
 
+dependencies {
+    // Vendor SDKs for the handheld scanners (Newland, Caribe, Urovo jars; Honeywell aar).
+    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar", "*.aar"))))
+}
+
 flutter {
     source = "../.."
 }

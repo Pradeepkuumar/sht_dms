@@ -10,6 +10,9 @@ import 'package:dms_app/appColors/appColors.dart';
 import 'package:dms_app/core/network/base_api_provider.dart';
 import 'package:dms_app/core/realtimeDb/realtime_db_provider.dart';
 import 'package:dms_app/modules/login/splash_screen.dart';
+import 'package:dms_app/modules/pickup/pickup_api.dart';
+import 'package:dms_app/modules/pickup/pickup_service.dart';
+import 'package:dms_app/modules/pickup/pickup_storage.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'package:upgrader/upgrader.dart';
 import 'routes/app_pages.dart';
@@ -24,6 +27,9 @@ void main() async {
     await api.init();
     return api;
   });
+
+  // Kept for the app's whole life: it sends saved pickup scans when the signal is back
+  Get.put<PickupService>(PickupService(PickupApi(Get.find<ApiProvider>()), PickupStorage()), permanent: true);
 
   await Firebase.initializeApp();
 

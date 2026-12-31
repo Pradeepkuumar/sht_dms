@@ -75,7 +75,7 @@
       <string>location</string>
     </array>
     <key>NSCameraUsageDescription</key>
-    <string>SHT DMS uses your camera to take a proof-of-delivery photo, which is uploaded with the order to confirm it was delivered.</string>
+    <string>SHT DMS uses your camera to scan the barcodes on an order's boxes and to take a proof-of-delivery photo, which is uploaded with the order to confirm it was delivered.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>SHT DMS lets you choose a photo from your library to attach as proof of delivery for an order.</string>
   </dict>
